@@ -22,6 +22,12 @@ public abstract class AbstractLoanProcessor implements LoanProvider {
                 .accountId(0)
                 .approved(true);
 
+        if (loanRequest.getDownPayment().signum() < 0) {
+            builder.approved(false);
+            builder.message("error.insufficient.down.payment");
+            return builder.build();
+        }
+
         if (loanRequest.getDownPayment().compareTo(loanRequest.getAvailableFunds()) > 0) {
             builder.approved(false);
             builder.message("error.insufficient.funds.for.down.payment");
