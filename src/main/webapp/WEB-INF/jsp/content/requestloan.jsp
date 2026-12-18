@@ -33,10 +33,11 @@
 			</tr>
 			<tr>
 				<td>&nbsp;</td>
-				<td colspan="2"><input type="button" class="button" value="<fmt:message key="apply.now"/>"></td>
+				<td colspan="2"><input id="applyNow" type="button" class="button" value="<fmt:message key="apply.now"/>"></td>
 			</tr>
 		</table>
 		<br>
+				<p id="validationError" class="error" style="display:none"></p>
 	</form>
     </div>
     
@@ -100,6 +101,24 @@
 			}
 			return month + '-' + date.getDate() + '-' +  date.getFullYear();
 		}
+				var validate = function() {
+			var amount = String($("#amount").val()).trim();
+			var down = String($("#downPayment").val()).trim();
+			var money = /^\d+(\.\d{1,2})?$/;
+			if (amount === '') {
+				return '<fmt:message key="error.loan.amount.empty"/>';
+			}
+			if (!money.test(amount) || parseFloat(amount) <= 0) {
+				return '<fmt:message key="error.loan.amount.invalid"/>';
+			}
+			if (down === '') {
+				return '<fmt:message key="error.down.payment.empty"/>';
+			}
+			if (!money.test(down)) {
+				return '<fmt:message key="error.down.payment.invalid"/>';
+			}
+			return null;
+		}
 		
 		var submit = function() {
 			var url = 'services_proxy/bank/requestLoan?customerId=${customerId}&amount=' + $("#amount").val() + '&downPayment=' + $("#downPayment").val() + '&fromAccountId=' + $("#fromAccountId").val();
@@ -132,6 +151,7 @@
 		            }
 				},
 				error: function(response) {
+					$("#applyNow").prop("disabled", false);
 					showForm(false);
 					showResult(false);
 					$("#requestLoanError").show();
@@ -139,8 +159,15 @@
 			})
 		}
 		
-		$("input[type=button]").click(() => {
-        	submit(); 
+				$("#applyNow").click(function() {
+			var message = validate();
+			if (message) {
+				$("#validationError").text(message).show();
+				return;
+			}
+			$("#validationError").hide();
+			$("#applyNow").prop("disabled", true);
+			submit();
 		});
 		
 	})
