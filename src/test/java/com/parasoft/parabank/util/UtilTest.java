@@ -1,3 +1,4 @@
+
 package com.parasoft.parabank.util;
 
 import static org.junit.Assert.assertEquals;
@@ -5,25 +6,35 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import org.junit.Test;
-import org.springframework.context.ApplicationContext;
-import org.springframework.core.io.Resource;
-import com.parasoft.parabank.test.util.AbstractParaBankTest;
-import org.mockito.Mockito;
+import java.io.File;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.ArrayList;
+
+import javax.management.MBeanServer;
+import javax.management.MBeanServerFactory;
+import javax.management.ObjectName;
 
 import jakarta.servlet.http.HttpSession;
 
-import com.parasoft.parabank.domain.Customer;
-import com.parasoft.parabank.web.UserSession;
-import java.io.File;
-import java.io.IOException;
 import org.junit.Rule;
+import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-/**
- * @req PAR-44
- *
- */
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+import org.springframework.context.ApplicationContext;
+import org.springframework.core.io.Resource;
+
+import com.parasoft.parabank.domain.Customer;
+import com.parasoft.parabank.test.util.AbstractParaBankTest;
+import com.parasoft.parabank.web.UserSession;
+
 public class UtilTest extends AbstractParaBankTest {
+
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
     @Test
     public void testEmpty() {
         assertTrue(Util.isEmpty(null));
@@ -40,183 +51,416 @@ public class UtilTest extends AbstractParaBankTest {
         assertTrue(Util.equals("foo", "foo"));
     }
 
-@Test
-public void testIsLoggedInWhenUserSessionIsNull() {
-    HttpSession session = Mockito.mock(HttpSession.class);
+    @Test
+    public void testIsLoggedInWhenUserSessionIsNull() {
+        HttpSession session = Mockito.mock(HttpSession.class);
+        assertFalse(Util.isLoggedIn(session, "john", "1234"));
+    }
 
-    assertFalse(Util.isLoggedIn(session, "john", "1234"));
-}
+    @Test
+    public void testIsLoggedInWhenCustomerIsNull() {
+        HttpSession session = Mockito.mock(HttpSession.class);
+        UserSession userSession = new UserSession(null);
 
-@Test
-public void testIsLoggedInWhenCustomerIsNull() {
-    HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttribute(Constants.USERSESSION))
+                .thenReturn(userSession);
 
-    UserSession userSession = new UserSession(null);
+        assertFalse(Util.isLoggedIn(session, "john", "1234"));
+    }
 
-    Mockito.when(session.getAttribute(Constants.USERSESSION))
-            .thenReturn(userSession);
+    @Test
+    public void testIsLoggedInWhenCustomerIdIsInvalid() {
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Customer customer = Mockito.mock(Customer.class);
 
-    assertFalse(Util.isLoggedIn(session, "john", "1234"));
-}
+        Mockito.when(customer.getId()).thenReturn(0);
 
-@Test
-public void testIsLoggedInWhenCustomerIdIsInvalid() {
-    HttpSession session = Mockito.mock(HttpSession.class);
-    Customer customer = Mockito.mock(Customer.class);
+        UserSession userSession = new UserSession(customer);
+        Mockito.when(session.getAttribute(Constants.USERSESSION))
+                .thenReturn(userSession);
 
-    Mockito.when(customer.getId()).thenReturn(0);
+        assertFalse(Util.isLoggedIn(session, "john", "1234"));
+    }
 
-    UserSession userSession = new UserSession(customer);
+    @Test
+    public void testIsLoggedInWithCorrectCredentials() {
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Customer customer = Mockito.mock(Customer.class);
 
-    Mockito.when(session.getAttribute(Constants.USERSESSION))
-            .thenReturn(userSession);
+        Mockito.when(customer.getId()).thenReturn(1);
+        Mockito.when(customer.getUsername()).thenReturn("john");
+        Mockito.when(customer.getPassword()).thenReturn("1234");
 
-    assertFalse(Util.isLoggedIn(session, "john", "1234"));
-}
+        UserSession userSession = new UserSession(customer);
+        Mockito.when(session.getAttribute(Constants.USERSESSION))
+                .thenReturn(userSession);
 
-@Test
-public void testIsLoggedInWithCorrectCredentials() {
-    HttpSession session = Mockito.mock(HttpSession.class);
-    Customer customer = Mockito.mock(Customer.class);
+        assertTrue(Util.isLoggedIn(session, "john", "1234"));
+    }
 
-    Mockito.when(customer.getId()).thenReturn(1);
-    Mockito.when(customer.getUsername()).thenReturn("john");
-    Mockito.when(customer.getPassword()).thenReturn("1234");
+    @Test
+    public void testIsLoggedInWithIncorrectPassword() {
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Customer customer = Mockito.mock(Customer.class);
 
-    UserSession userSession = new UserSession(customer);
+        Mockito.when(customer.getId()).thenReturn(1);
+        Mockito.when(customer.getUsername()).thenReturn("john");
+        Mockito.when(customer.getPassword()).thenReturn("1234");
 
-    Mockito.when(session.getAttribute(Constants.USERSESSION))
-            .thenReturn(userSession);
+        UserSession userSession = new UserSession(customer);
+        Mockito.when(session.getAttribute(Constants.USERSESSION))
+                .thenReturn(userSession);
 
-    assertTrue(Util.isLoggedIn(session, "john", "1234"));
-}
+        assertFalse(Util.isLoggedIn(session, "john", "wrong"));
+    }
 
-@Test
-public void testIsLoggedInWithIncorrectPassword() {
-    HttpSession session = Mockito.mock(HttpSession.class);
-    Customer customer = Mockito.mock(Customer.class);
+    @Test
+    public void testIsLoggedInWithIncorrectUsername() {
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Customer customer = Mockito.mock(Customer.class);
 
-    Mockito.when(customer.getId()).thenReturn(1);
-    Mockito.when(customer.getUsername()).thenReturn("john");
-    Mockito.when(customer.getPassword()).thenReturn("1234");
+        Mockito.when(customer.getId()).thenReturn(1);
+        Mockito.when(customer.getUsername()).thenReturn("john");
+        Mockito.when(customer.getPassword()).thenReturn("1234");
 
-    UserSession userSession = new UserSession(customer);
+        UserSession userSession = new UserSession(customer);
+        Mockito.when(session.getAttribute(Constants.USERSESSION))
+                .thenReturn(userSession);
 
-    Mockito.when(session.getAttribute(Constants.USERSESSION))
-            .thenReturn(userSession);
+        assertFalse(Util.isLoggedIn(session, "wrong", "1234"));
+    }
 
-    assertFalse(Util.isLoggedIn(session, "john", "wrong"));
-}
+    @Test
+    public void testPrepareFolderCreatesDirectory() throws IOException {
+        File folder = temporaryFolder.newFolder("testFolder");
+        folder.delete();
 
-@Rule
-public TemporaryFolder temporaryFolder = new TemporaryFolder();
-@Test
-public void testPrepareFolderCreatesDirectory() throws IOException {
-    File folder = temporaryFolder.newFolder("testFolder");
+        Util.prepareFolder(folder.getAbsolutePath());
 
-    folder.delete();
+        assertTrue(folder.exists());
+        assertTrue(folder.isDirectory());
+    }
 
-    Util.prepareFolder(folder.getAbsolutePath());
+    @Test
+    public void testPrepareFolderWhenFileExists() throws IOException {
+        File file = temporaryFolder.newFile("testFile");
 
-    assertTrue(folder.exists());
-    assertTrue(folder.isDirectory());
-}
+        Util.prepareFolder(file.getAbsolutePath());
 
-@Test
-public void testPrepareFolderWhenFileExists() throws IOException {
-    File file = temporaryFolder.newFile("testFile");
+        assertTrue(file.exists());
+        assertTrue(file.isDirectory());
+    }
 
-    Util.prepareFolder(file.getAbsolutePath());
+    @Test
+    public void testPrepareFolderWhenDirectoryAlreadyExists() throws IOException {
+        File folder = temporaryFolder.newFolder("existingFolder");
 
-    assertTrue(file.exists());
-    assertTrue(file.isDirectory());
-}
-@Test
-public void testGetCurrentPathWhenResourceIsAvailable() throws IOException {
-    ApplicationContext context = Mockito.mock(ApplicationContext.class);
-    Resource resource = Mockito.mock(Resource.class);
+        Util.prepareFolder(folder.getAbsolutePath());
 
-    File expectedDirectory = temporaryFolder.getRoot();
+        assertTrue(folder.exists());
+        assertTrue(folder.isDirectory());
+    }
 
-    Mockito.when(context.getResource(".")).thenReturn(resource);
-    Mockito.when(resource.getFile()).thenReturn(expectedDirectory);
+    @Test
+    public void testGetCurrentPathWhenResourceIsAvailable() throws IOException {
+        ApplicationContext context = Mockito.mock(ApplicationContext.class);
+        Resource resource = Mockito.mock(Resource.class);
 
-    String result = Util.getCurrentPath(context);
+        File expectedDirectory = temporaryFolder.getRoot();
 
-    assertEquals(expectedDirectory.getCanonicalPath(), result);
-}
+        Mockito.when(context.getResource(".")).thenReturn(resource);
+        Mockito.when(resource.getFile()).thenReturn(expectedDirectory);
 
-@Test
-public void testGetCurrentPathWhenResourceThrowsIOException() throws IOException {
-    ApplicationContext context = Mockito.mock(ApplicationContext.class);
-    Resource resource = Mockito.mock(Resource.class);
+        String result = Util.getCurrentPath(context);
 
-    Mockito.when(context.getResource(".")).thenReturn(resource);
-    Mockito.when(resource.getFile()).thenThrow(new IOException("Test exception"));
+        assertEquals(expectedDirectory.getCanonicalPath(), result);
+    }
 
-    String result = Util.getCurrentPath(context);
+    @Test
+    public void testGetCurrentPathWhenResourceThrowsIOException() throws IOException {
+        ApplicationContext context = Mockito.mock(ApplicationContext.class);
+        Resource resource = Mockito.mock(Resource.class);
 
-    assertEquals(new File(".").getCanonicalPath(), result);
-}
-@Test
-public void testIsLoggedInWithIncorrectUsername() {
-    HttpSession session = Mockito.mock(HttpSession.class);
-    Customer customer = Mockito.mock(Customer.class);
+        Mockito.when(context.getResource(".")).thenReturn(resource);
+        Mockito.when(resource.getFile())
+                .thenThrow(new IOException("Test exception"));
 
-    Mockito.when(customer.getId()).thenReturn(1);
-    Mockito.when(customer.getUsername()).thenReturn("john");
-    Mockito.when(customer.getPassword()).thenReturn("1234");
+        String result = Util.getCurrentPath(context);
 
-    UserSession userSession = new UserSession(customer);
+        assertEquals(new File(".").getCanonicalPath(), result);
+    }
 
-    Mockito.when(session.getAttribute(Constants.USERSESSION))
-            .thenReturn(userSession);
+    @Test
+    public void testGetPortReturnsMinusOneWhenTomcatIsNotAvailable() {
+        assertEquals(-1, Util.getPort());
+    }
 
-    assertFalse(Util.isLoggedIn(session, "wrong", "1234"));
-}
-@Test
-public void testGetPortReturnsMinusOneWhenTomcatIsNotAvailable() {
-    int result = Util.getPort();
+    @Test
+    public void testIsEmptyObjectWithNull() {
+        assertTrue(Util.isEmpty((Object) null));
+    }
 
-    assertEquals(-1, result);
-}
-@Test
-public void testIsEmptyObjectWithNull() {
-    Object value = null;
-    assertTrue(Util.isEmpty(value));
-}
+    @Test
+    public void testIsEmptyObjectWithEmptyString() {
+        assertTrue(Util.isEmpty((Object) ""));
+    }
 
-@Test
-public void testIsEmptyObjectWithEmptyString() {
-    Object value = "";
-    assertTrue(Util.isEmpty(value));
-}
+    @Test
+    public void testIsEmptyObjectWithNonEmptyString() {
+        assertFalse(Util.isEmpty((Object) "ParaBank"));
+    }
 
-@Test
-public void testIsEmptyObjectWithNonEmptyString() {
-    Object value = "ParaBank";
-    assertFalse(Util.isEmpty(value));
-}
+    @Test
+    public void testIsEmptyObjectWithNonStringObject() {
+        assertFalse(Util.isEmpty(new Object()));
+    }
 
-@Test
-public void testIsEmptyObjectWithNonStringObject() {
-    Object value = new Object();
-    assertFalse(Util.isEmpty(value));
-}
-@Test
-public void testGetHostPortReturnsHostPortObject() {
-    HostPort result = Util.getHostPort();
+    @Test
+    public void testGetHostPortReturnsHostPortObject() {
+        HostPort result = Util.getHostPort();
 
-    assertNotNull(result);
-    assertNotNull(result.getHost());
-    assertFalse(result.getHost().isEmpty());
-}
-@Test
-public void testGetHostPortStringReturnsValidString() {
-    String result = Util.getHostPortString();
+        assertNotNull(result);
+        assertNotNull(result.getHost());
+        assertFalse(result.getHost().isEmpty());
+    }
 
-    assertNotNull(result);
-    assertFalse(result.isEmpty());
-    assertTrue(result.contains(":"));
-}
+    @Test
+    public void testGetHostPortStringReturnsValidString() {
+        String result = Util.getHostPortString();
+
+        assertNotNull(result);
+        assertFalse(result.isEmpty());
+        assertTrue(result.contains(":"));
+    }
+
+    @Test
+    public void testGetPortWhenNoMBeanServersExist() {
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(null);
+
+            assertEquals(-1, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetPortWhenMBeanServerListIsEmpty() {
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(new ArrayList<>());
+
+            assertEquals(-1, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetPortWhenObjectIsNotMBeanServer() {
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            ArrayList<Object> servers = new ArrayList<>();
+            servers.add(new Object());
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(servers);
+
+            assertEquals(-1, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetPortWhenManagedResourceIsNull() throws Exception {
+        MBeanServer server = Mockito.mock(MBeanServer.class);
+
+        Mockito.when(server.getAttribute(
+                Mockito.any(ObjectName.class),
+                Mockito.eq("managedResource")))
+                .thenReturn(null);
+
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(singleServer(server));
+
+            assertEquals(-1, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetPortWhenServerHasNoServices() throws Exception {
+        MBeanServer server = mockServer(new FakeServer());
+
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(singleServer(server));
+
+            assertEquals(-1, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetPortWhenServiceHasNoConnectors() throws Exception {
+        FakeServer fakeServer = new FakeServer(new FakeService());
+        MBeanServer server = mockServer(fakeServer);
+
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(singleServer(server));
+
+            assertEquals(-1, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetPortWhenProtocolIsNotSupported() throws Exception {
+        FakeServer fakeServer = new FakeServer(
+                new FakeService(
+                        new FakeConnector(new UnsupportedProtocol(), 8081)));
+
+        MBeanServer server = mockServer(fakeServer);
+
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(singleServer(server));
+
+            assertEquals(-1, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetPortReturnsHttpConnectorPort() throws Exception {
+        FakeServer fakeServer = new FakeServer(
+                new FakeService(
+                        new FakeConnector(new Http11NioProtocol(), 8081)));
+
+        MBeanServer server = mockServer(fakeServer);
+
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(singleServer(server));
+
+            assertEquals(8081, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetPortWhenConnectorPortIsNotInteger() throws Exception {
+        FakeServer fakeServer = new FakeServer(
+                new FakeService(
+                        new FakeConnector(new Http11NioProtocol(), "8081")));
+
+        MBeanServer server = mockServer(fakeServer);
+
+        try (MockedStatic<MBeanServerFactory> mocked =
+                Mockito.mockStatic(MBeanServerFactory.class)) {
+
+            mocked.when(() -> MBeanServerFactory.findMBeanServer(null))
+                    .thenReturn(singleServer(server));
+
+            assertEquals(-1, Util.getPort());
+        }
+    }
+
+    @Test
+    public void testGetHostPortUsesLoopbackWhenLocalHostFails()
+            throws Exception {
+
+        InetAddress loopback = InetAddress.getLoopbackAddress();
+        String expectedHost = loopback.getHostName();
+
+        try (MockedStatic<InetAddress> mocked =
+                Mockito.mockStatic(InetAddress.class)) {
+
+            mocked.when(InetAddress::getLocalHost)
+                    .thenThrow(new UnknownHostException("Test exception"));
+
+            mocked.when(InetAddress::getLoopbackAddress)
+                    .thenReturn(loopback);
+
+            HostPort result = Util.getHostPort();
+
+            assertNotNull(result);
+            assertEquals(expectedHost, result.getHost());
+        }
+    }
+
+    private MBeanServer mockServer(Object managedResource)
+            throws Exception {
+
+        MBeanServer server = Mockito.mock(MBeanServer.class);
+
+        Mockito.when(server.getAttribute(
+                Mockito.any(ObjectName.class),
+                Mockito.eq("managedResource")))
+                .thenReturn(managedResource);
+
+        return server;
+    }
+
+    private ArrayList<Object> singleServer(MBeanServer server) {
+        ArrayList<Object> servers = new ArrayList<>();
+        servers.add(server);
+        return servers;
+    }
+
+    public static class FakeServer {
+        private final Object[] services;
+
+        public FakeServer(Object... services) {
+            this.services = services;
+        }
+
+        public Object[] findServices() {
+            return services;
+        }
+    }
+
+    public static class FakeService {
+        private final Object[] connectors;
+
+        public FakeService(Object... connectors) {
+            this.connectors = connectors;
+        }
+
+        public Object[] findConnectors() {
+            return connectors;
+        }
+    }
+
+    public static class FakeConnector {
+        private final Object protocolHandler;
+        private final Object port;
+
+        public FakeConnector(Object protocolHandler, Object port) {
+            this.protocolHandler = protocolHandler;
+            this.port = port;
+        }
+
+        public Object getProtocolHandler() {
+            return protocolHandler;
+        }
+
+        public Object getPort() {
+            return port;
+        }
+    }
+
+    public static class Http11NioProtocol {
+    }
+
+    public static class UnsupportedProtocol {
+    }
 }
