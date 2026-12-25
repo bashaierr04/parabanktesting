@@ -88,4 +88,9 @@ public class RegisterCustomerControllerTest extends AbstractCustomerControllerTe
         assertNotNull(session);
         assertEquals(customer, session.getCustomer());
     }
+        @Test
+    public void testSetAccessModeController() throws Exception {
+        controller.setAccessModeController(amc);
+        assertNotNull(amc);
+    }
 }

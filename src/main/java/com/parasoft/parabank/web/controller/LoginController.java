@@ -57,7 +57,7 @@ public class LoginController extends AbstractBankController {
             customer = accessModeController.login(username, password);
 
             if (customer == null) {
-                log.warn("Invalid login attempt with username = " + username + " and password = " + password);
+              log.warn("Invalid login attempt with username = " + username);
                 return ViewUtil.createErrorView("error.invalid.username.or.password");
             }
 

@@ -105,6 +105,11 @@ public class CustomerLookupControllerTest extends AbstractValidatingBankControll
         mav = processPostRequest(form, registerSession(new MockHttpServletRequest()), new MockHttpServletResponse());
         assertError(mav, "ssn", "error.ssn.required");
     }
+        @org.junit.Test
+    public void testSetAccessModeController() throws Exception {
+        controller.setAccessModeController(amc);
+        org.junit.Assert.assertNotNull(amc);
+    }
 }
 //"firstName", "error.first.name.required"
 //"lastName", "error.last.name.required"

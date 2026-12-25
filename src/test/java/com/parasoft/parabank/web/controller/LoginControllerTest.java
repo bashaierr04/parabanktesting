@@ -93,4 +93,61 @@ public class LoginControllerTest extends AbstractBankControllerTest<LoginControl
         request.setParameter("forwardAction", "/page.htm");
         assertGetRequest("/page.htm");
     }
+    @Test
+    public void testHandleRequestWithConnType() throws Exception {
+        request.setParameter("username", "john");
+        request.setParameter("password", "demo");
+        request.setParameter("ConnType", "JDBC");
+        final ModelAndView mav = processGetRequest(request, new MockHttpServletResponse());
+        assertNotNull(mav);
+        assertEquals("JDBC", request.getSession().getAttribute("ConnType"));
+    }
+
+    @Test
+    public void testHandleRequestConnTypeAlreadySet() throws Exception {
+        request.getSession().setAttribute("ConnType", "JDBC");
+        request.setParameter("username", "john");
+        request.setParameter("password", "demo");
+        final ModelAndView mav = processGetRequest(request, new MockHttpServletResponse());
+        assertEquals("/overview.htm", ((RedirectView) mav.getView()).getUrl());
+        assertEquals("JDBC", request.getSession().getAttribute("ConnType"));
+    }
+
+    @Test
+    public void testHandleEmptyPassword() throws Exception {
+        request.setParameter("username", "john");
+        request.setParameter("password", "");
+        assertError("error.empty.username.or.password");
+    }
+
+    @Test
+    public void testHandleAlreadyLoggedIn() throws Exception {
+        request.setParameter("username", "john");
+        request.setParameter("password", "demo");
+        processGetRequest(request, new MockHttpServletResponse());
+        final ModelAndView mav = processGetRequest(request, new MockHttpServletResponse());
+        assertEquals("/overview.htm", ((RedirectView) mav.getView()).getUrl());
+    }
+
+    @Test
+    public void testSetAccessModeController() throws Exception {
+        controller.setAccessModeController(amc);
+        request.setParameter("username", "john");
+        request.setParameter("password", "demo");
+        final ModelAndView mav = processGetRequest(request, new MockHttpServletResponse());
+        assertEquals("/overview.htm", ((RedirectView) mav.getView()).getUrl());
+    }
+        @Test
+    public void testHandleNullUsernameDirectCall() throws Exception {
+        final ModelAndView mav = controller.handleRequest(null, "demo", null, null, request.getSession());
+        assertEquals("error", mav.getViewName());
+        assertEquals("error.empty.username.or.password", getModelValue(mav, "message"));
+    }
+
+    @Test
+    public void testHandleNullPasswordDirectCall() throws Exception {
+        final ModelAndView mav = controller.handleRequest("john", null, null, null, request.getSession());
+        assertEquals("error", mav.getViewName());
+        assertEquals("error.empty.username.or.password", getModelValue(mav, "message"));
+    }
 }
